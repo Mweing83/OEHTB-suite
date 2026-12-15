@@ -42,7 +42,17 @@ describe("restzeileAnpassen", () => {
   it("schlägt bei offenem Rest eine Zeile mit dem Restbetrag vor", () => {
     const r = restzeileAnpassen([zeile("10,00")], 2500, "ausgang");
     expect(r).toHaveLength(2);
-    expect(r[1]).toMatchObject({ auto: true, betrag: "15,00", typ: "ausgang", kontoId: 0 });
+    // typ null = die Art folgt dem Typ der Buchung.
+    expect(r[1]).toMatchObject({ auto: true, betrag: "15,00", typ: null, kontoId: 0 });
+  });
+
+  it("neue Buchung: die leere erste Zeile bekommt den Gesamtbetrag als Vorschlag", () => {
+    const leer = [{ ...LEER, auto: true }];
+    const r = restzeileAnpassen(leer, 2500, "ausgang");
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ auto: true, betrag: "25,00", typ: null });
+    // Gesamtbetrag geändert: der Vorschlag folgt.
+    expect(restzeileAnpassen(r, 2550, "ausgang")[0]).toMatchObject({ auto: true, betrag: "25,50" });
   });
 
   it("schlägt bei zu viel aufgeteiltem Betrag eine Zeile des anderen Typs vor", () => {
@@ -72,17 +82,16 @@ describe("restzeileAnpassen", () => {
 });
 
 describe("gesamtUndRest", () => {
-  it("ohne Split: Gesamtbetrag = Betrag der Zeile, kein Rest", () => {
-    expect(gesamtUndRest(false, "", [zeile("12,50")], "ausgang")).toEqual({ gesamtCent: 1250, restCent: 0 });
-    expect(gesamtUndRest(false, "", [zeile("")], "ausgang")).toEqual({ gesamtCent: null, restCent: 0 });
+  it("Rest gegen den Gesamtbetrag laut Beleg, Einnahme-Zeilen zählen minus", () => {
+    const pos = [zeile("10,00"), zeile("20,00"), zeile("5,00", { typ: "eingang" })];
+    expect(gesamtUndRest("25,00", pos, "ausgang")).toEqual({ gesamtCent: 2500, restCent: 0 });
+    expect(gesamtUndRest("30,00", pos, "ausgang").restCent).toBe(500);
+    expect(gesamtUndRest("20,00", pos, "ausgang").restCent).toBe(-500);
+    expect(gesamtUndRest("", pos, "ausgang")).toEqual({ gesamtCent: null, restCent: 0 });
   });
 
-  it("mit Split: Rest gegen den Gesamtbetrag laut Beleg, Einnahme-Zeilen zählen minus", () => {
-    const pos = [zeile("10,00"), zeile("20,00"), zeile("5,00", { typ: "eingang" })];
-    expect(gesamtUndRest(true, "25,00", pos, "ausgang")).toEqual({ gesamtCent: 2500, restCent: 0 });
-    expect(gesamtUndRest(true, "30,00", pos, "ausgang").restCent).toBe(500);
-    expect(gesamtUndRest(true, "20,00", pos, "ausgang").restCent).toBe(-500);
-    expect(gesamtUndRest(true, "", pos, "ausgang")).toEqual({ gesamtCent: null, restCent: 0 });
+  it("Beleg mit nur einer Zeile: Rest 0, wenn Zeile und Gesamtbetrag gleich sind", () => {
+    expect(gesamtUndRest("12,50", [zeile("12,50")], "ausgang")).toEqual({ gesamtCent: 1250, restCent: 0 });
   });
 });
 
@@ -102,20 +111,19 @@ describe("fehlendeFelder (Pflichtfeld-Prüfung des Buchungsformulars)", () => {
     tag: "5",
     tageImMonat: 30,
     typ: "ausgang",
-    split: false,
-    gesamt: "",
+    gesamt: "12,50",
     positionen: [zeile("12,50")],
-    beschreibung: "Testbuchung",
     ...mehr,
   });
 
-  it("vollständige einfache Buchung: nichts offen", () => {
+  it("vollständiger Beleg mit einer Zeile: nichts offen", () => {
     expect(fehlendeFelder(stand())).toEqual([]);
   });
 
   it("nennt die offenen Angaben in Formular-Reihenfolge", () => {
-    expect(fehlendeFelder(stand({ tag: "", positionen: [{ ...LEER }], beschreibung: " " }))).toEqual([
+    expect(fehlendeFelder(stand({ tag: "", gesamt: "", positionen: [{ ...LEER }] }))).toEqual([
       "Tag",
+      "Gesamtbetrag",
       "Konto",
       "Betrag",
       "Steuersatz",
@@ -127,20 +135,17 @@ describe("fehlendeFelder (Pflichtfeld-Prüfung des Buchungsformulars)", () => {
     expect(fehlendeFelder(stand({ tag: "31" }))).toEqual(["Tag (1–30)"]);
   });
 
-  it("Splitbuchung: Beschreibung je Zeile statt für die Buchung", () => {
+  it("mehrere Zeilen: nennt die Zeile zur offenen Angabe", () => {
     const pos = [zeile("10,00"), zeile("15,00", { text: "" })];
-    expect(fehlendeFelder(stand({ split: true, gesamt: "25,00", positionen: pos, beschreibung: "" }))).toEqual([
-      "Position 2: Beschreibung",
-    ]);
+    expect(fehlendeFelder(stand({ gesamt: "25,00", positionen: pos }))).toEqual(["Position 2: Beschreibung"]);
   });
 
-  it("Splitbuchung: fehlender Gesamtbetrag und offener bzw. überzogener Rest", () => {
+  it("offener bzw. überzogener Rest verhindert das Speichern", () => {
     const pos = [zeile("10,00"), zeile("15,00")];
-    expect(fehlendeFelder(stand({ split: true, gesamt: "", positionen: pos }))).toEqual(["Gesamtbetrag"]);
-    const offen = fehlendeFelder(stand({ split: true, gesamt: "30,00", positionen: pos }));
+    const offen = fehlendeFelder(stand({ gesamt: "30,00", positionen: pos }));
     expect(offen).toHaveLength(1);
     expect(offen[0]).toMatch(/^noch .*5,00.* aufzuteilen$/);
-    const zuViel = fehlendeFelder(stand({ split: true, gesamt: "20,00", positionen: pos }));
+    const zuViel = fehlendeFelder(stand({ gesamt: "20,00", positionen: pos }));
     expect(zuViel).toHaveLength(1);
     expect(zuViel[0]).toMatch(/5,00.* zu viel aufgeteilt$/);
   });

@@ -52,7 +52,12 @@ Handkassen-System", Version 1.0.
   buchungValidieren erhält die aktiven Sätze als Parameter. Standard/Fallback: 0, 10, 20.
   Ausländische/handgeschriebene Belege: 0.
 - Trinkgeld -> Konto 76900 "Spenden & Trinkgelder" (0 %).
-- Pfand retour wird in der Splitbuchung als eigene Einnahme-Zeile erfasst.
+- Pfand retour wird als eigene Einnahme-Zeile erfasst.
+- Das Buchungsformular erfasst jeden Beleg gleich (kein Schalter „Splitbuchung“):
+  Kopf mit Tag, Typ und Gesamtbetrag laut Beleg, darunter die Buchungszeilen
+  (Art, Konto, Betrag, Steuersatz, Beschreibung). Die erste Zeile übernimmt den
+  Gesamtbetrag als Vorschlag; ein offener Rest wird als weitere Zeile
+  vorgeschlagen. Die Buchungsbeschreibung ergibt sich aus den Zeilentexten.
 - Buchungsnummer wird automatisch fortlaufend vergeben.
 - Belegnummer wird automatisch fortlaufend vergeben und hängt an der Buchung
   (Spalte buchung.belegnummer); sie wird IMMER vergeben, auch ohne hinterlegtes Foto.

@@ -1,6 +1,7 @@
 import { formatProzent } from "../lib/geld.js";
 import { betragCent, type Position, type Typ } from "../lib/splitbuchung.js";
 import { OPTION_NEUTRAL, typFarbe } from "../lib/typfarbe.js";
+import KontoFeld from "./KontoFeld.js";
 
 export interface Konto {
   id: number;
@@ -21,32 +22,32 @@ export const feldKlasse = (fehlt: boolean) =>
 
 interface Props {
   position: Position;
-  index: number;
-  // Splitbuchung: zusätzlich Art und Beschreibung je Zeile, Überschriften nur über der ersten Zeile.
-  split: boolean;
+  index: number; // Überschriften stehen nur über der ersten Zeile
   buchungsTyp: Typ;
   konten: Konto[];
   steuersaetze: Steuersatz[];
   // Fehlende Pflichtfelder erst nach einem Speicherversuch markieren.
   versucht: boolean;
   onAendern: (aenderung: Partial<Position>) => void;
+  // Fehlt bei der einzigen Zeile: sie lässt sich nicht entfernen.
+  onEntfernen?: () => void;
 }
 
-// Felder einer Buchungszeile: Konto, Betrag, Steuersatz – bei Splitbuchung
-// zusätzlich Art (Ausgabe/Einnahme) und Beschreibung. Die data-feld-Attribute
-// steuern die Enter-Navigation des Buchungsformulars.
+// Eine Buchungszeile: Art (Ausgabe/Einnahme), Konto, Betrag, Steuersatz,
+// Beschreibung. Die data-feld-Attribute steuern die Enter-Navigation des
+// Buchungsformulars.
 export default function PositionsFelder({
   position: p,
   index: i,
-  split,
   buchungsTyp,
   konten,
   steuersaetze,
   versucht,
   onAendern,
+  onEntfernen,
 }: Props) {
   const fix = konten.find((k) => k.id === p.kontoId)?.fixSteuersatz;
-  const mitLabel = !split || i === 0;
+  const label = (text: string) => i === 0 && <label className="block text-sm font-medium mb-1">{text} *</label>;
 
   // Konto gewählt: fixer Steuersatz wird übernommen, sonst muss er neu gewählt werden.
   function kontoWaehlen(kontoId: number) {
@@ -60,39 +61,31 @@ export default function PositionsFelder({
   }
 
   return (
-    <>
-      {split && (
-        <div className="col-span-2">
-          {i === 0 && <label className="block text-sm font-medium mb-1">Art *</label>}
-          <select
-            data-feld={`pos-typ-${i}`}
-            className={`${feldKlasse(false)} ${typFarbe(p.typ ?? buchungsTyp)}`}
-            value={p.typ ?? buchungsTyp}
-            onChange={(e) => onAendern({ typ: e.target.value as Typ })}
-          >
-            <option value="ausgang" className={OPTION_NEUTRAL}>Ausgabe</option>
-            <option value="eingang" className={OPTION_NEUTRAL}>Einnahme</option>
-          </select>
-        </div>
-      )}
-      <div className={split ? "col-span-3" : "col-span-6"}>
-        {mitLabel && <label className="block text-sm font-medium mb-1">Konto *</label>}
+    <div className="grid grid-cols-[7.5rem_minmax(0,5fr)_7rem_6.5rem_minmax(0,4fr)_1.5rem] gap-2 items-end">
+      <div>
+        {label("Art")}
         <select
-          data-feld={`pos-konto-${i}`}
-          className={feldKlasse(versucht && !p.kontoId)}
-          value={p.kontoId}
-          onChange={(e) => kontoWaehlen(Number(e.target.value))}
+          data-feld={`pos-typ-${i}`}
+          className={`${feldKlasse(false)} ${typFarbe(p.typ ?? buchungsTyp)}`}
+          value={p.typ ?? buchungsTyp}
+          onChange={(e) => onAendern({ typ: e.target.value as Typ })}
         >
-          <option value={0}>Konto wählen…</option>
-          {konten.map((k) => (
-            <option key={k.id} value={k.id}>
-              {k.nummer} – {k.bezeichnung}
-            </option>
-          ))}
+          <option value="ausgang" className={OPTION_NEUTRAL}>Ausgabe</option>
+          <option value="eingang" className={OPTION_NEUTRAL}>Einnahme</option>
         </select>
       </div>
-      <div className={split ? "col-span-2" : "col-span-3"}>
-        {mitLabel && <label className="block text-sm font-medium mb-1">Betrag (brutto) *</label>}
+      <div>
+        {label("Konto")}
+        <KontoFeld
+          feld={`pos-konto-${i}`}
+          className={feldKlasse(versucht && !p.kontoId)}
+          konten={konten}
+          kontoId={p.kontoId}
+          onWaehlen={kontoWaehlen}
+        />
+      </div>
+      <div>
+        {label("Betrag (brutto)")}
         <input
           data-feld={`pos-betrag-${i}`}
           inputMode="decimal"
@@ -102,8 +95,8 @@ export default function PositionsFelder({
           onChange={(e) => onAendern({ betrag: e.target.value })}
         />
       </div>
-      <div className={split ? "col-span-2" : "col-span-3"}>
-        {mitLabel && <label className="block text-sm font-medium mb-1">Steuersatz *</label>}
+      <div>
+        {label("Steuersatz")}
         <select
           data-feld={`pos-steuer-${i}`}
           className={feldKlasse(versucht && p.steuersatz == null)}
@@ -118,18 +111,25 @@ export default function PositionsFelder({
           ))}
         </select>
       </div>
-      {split && (
-        <div className="col-span-2">
-          {i === 0 && <label className="block text-sm font-medium mb-1">Beschreibung *</label>}
-          <input
-            data-feld={`pos-text-${i}`}
-            className={feldKlasse(versucht && !p.text.trim())}
-            placeholder="z. B. Lebensmittel"
-            value={p.text}
-            onChange={(e) => onAendern({ text: e.target.value })}
-          />
-        </div>
-      )}
-    </>
+      <div>
+        {label("Beschreibung")}
+        <input
+          data-feld={`pos-text-${i}`}
+          className={feldKlasse(versucht && !p.text.trim())}
+          placeholder="z. B. Lebensmittel"
+          value={p.text}
+          onChange={(e) => onAendern({ text: e.target.value })}
+        />
+      </div>
+      <button
+        type="button"
+        onClick={onEntfernen}
+        disabled={!onEntfernen}
+        className="text-red-600 disabled:text-slate-300 pb-2"
+        title="Position entfernen"
+      >
+        ✕
+      </button>
+    </div>
   );
 }

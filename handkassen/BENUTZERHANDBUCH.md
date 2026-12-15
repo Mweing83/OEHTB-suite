@@ -107,10 +107,12 @@ die Buchungen des gewählten Monats; neue Buchungen werden in diesen Monat
 erfasst.
 
 ### Eine neue Buchung anlegen
-Im Block **Neue Buchung** werden die Felder in dieser Reihenfolge ausgefüllt.
-Alle Felder außer dem Beleg sind Pflichtfelder (mit * markiert); gespeichert
-werden kann erst, wenn alles ausgefüllt ist. Unter dem Knopf steht, was noch
-fehlt.
+Im Block **Neue Buchung** wird jeder Beleg gleich erfasst: zuerst der Kopf des
+Belegs, danach eine oder mehrere Buchungszeilen. Alle Felder außer dem Beleg
+sind Pflichtfelder (mit * markiert); gespeichert werden kann erst, wenn alles
+ausgefüllt ist. Unter dem Knopf steht, was noch fehlt.
+
+**Kopf des Belegs**
 
 1. **Tag** – nur der Tag des Belegs, z. B. `14` für den 14.09.2026, wenn oben
    2026 / 09 gewählt ist. Monat und Jahr kommen aus der Auswahl oben; ein Datum
@@ -119,55 +121,69 @@ fehlt.
    erfassten Belegs.
 2. **Belegnummer** – wird automatisch und fortlaufend vergeben und hier als
    voraussichtliche Nummer angezeigt (siehe Abschnitt 6, Löschen).
-3. **Typ** – **Ausgang** (Geld verlässt die Kasse) oder **Eingang** (Geld kommt
-   herein). Vorschlag ist Ausgang.
-4. **Splitbuchung** – **nein** (Vorschlag) oder **ja**, siehe unten.
-5. **Konto** – ordnet die Buchung dem Kontenplan zu.
-6. **Betrag** – brutto in Euro mit Komma (z. B. `12,50`).
-7. **Steuersatz** – wird **nicht** vorbelegt und muss bewusst gewählt werden.
+3. **Typ** – **Ausgang** (Geld verlässt die Kasse, rot hinterlegt) oder
+   **Eingang** (Geld kommt herein, grün hinterlegt). Vorschlag ist immer
+   Ausgang.
+4. **Gesamtbetrag laut Beleg** – brutto in Euro mit Komma (z. B. `12,50`): der
+   Betrag, der laut Beleg tatsächlich bezahlt bzw. eingenommen wurde.
+
+**Je Buchungszeile**
+
+5. **Art** – „Ausgabe“ oder „Einnahme“. Vorgeschlagen wird die Art passend zum
+   Typ des Belegs, im Regelfall also „Ausgabe“. Eine abweichende Art braucht
+   man z. B. für „Pfand retour“ auf einer Einkaufsrechnung.
+6. **Konto** – einfach die **Kontonummer** oder die **Bezeichnung** eintippen,
+   z. B. `50250` oder `Verpflegung Klienten`; ein Teil davon genügt (`502`,
+   `verpfl`). Die passenden Konten erscheinen darunter, **Enter** übernimmt das
+   markierte. Bei mehreren Treffern wählt man mit den **Pfeiltasten**. Ein
+   Klick ins Feld oder Pfeil ab zeigt alle Konten.
+7. **Betrag** – brutto. In der ersten Zeile wird der Gesamtbetrag
+   vorgeschlagen; gehört der ganze Beleg auf ein Konto, einfach mit Enter
+   bestätigen.
+8. **Steuersatz** – wird **nicht** vorbelegt und muss bewusst gewählt werden.
    Hat das Konto einen **fixen Steuersatz** (z. B. 0 % bei Dotationen), wird
    dieser automatisch übernommen und lässt sich nicht ändern.
-8. **Beschreibung** – kurzer Text, was gekauft/eingenommen wurde.
-9. **Beleg** – optional ein Foto/Scan/PDF (siehe Abschnitt 5).
+9. **Beschreibung** – kurzer Text, was gekauft/eingenommen wurde (z. B.
+   „Lebensmittel“).
+
+Danach optional den **Beleg** als Foto/Scan/PDF anhängen (siehe Abschnitt 5).
+
+Mit der **Enter-Taste** springt man jeweils zum nächsten Feld; Enter in der
+Beschreibung der letzten Zeile speichert die Buchung, sobald der Gesamtbetrag
+vollständig aufgeteilt ist.
 
 Nach dem Speichern steht im Feld **Tag** wieder das Datum der vorherigen
 Buchung, bereits markiert: Bleibt es gleich, mit Enter bestätigen; sonst
 einfach den neuen Tag eintippen, er überschreibt den Vorschlag.
 
-Mit der **Enter-Taste** springt man jeweils zum nächsten Feld; Enter im letzten
-Feld (Beschreibung) speichert die Buchung. Rechts wird laufend die **Summe**
-angezeigt.
-
-### Splitbuchung (mehrere Konten oder Steuersätze auf einem Beleg)
+### Mehrere Buchungszeilen (mehrere Konten oder Steuersätze auf einem Beleg)
 Enthält ein Beleg Positionen mit **unterschiedlichen Konten oder Steuersätzen**
-(z. B. Lebensmittel mit 10 % und Non-Food mit 20 %), bei **Splitbuchung „ja“**
-wählen:
+(z. B. Lebensmittel mit 10 % und Non-Food mit 20 %), wird der Gesamtbetrag auf
+mehrere Zeilen aufgeteilt:
 
-- Zuerst den **Gesamtbetrag laut Beleg** (brutto) eingeben.
-- Danach je Position **Art → Konto → Betrag → Steuersatz → Beschreibung**.
-  Die **Art** ist „Ausgabe“ (Vorschlag) oder „Einnahme“, z. B. für „Pfand
-  retour“ auf einer Einkaufsrechnung. Als Gesamtbetrag gilt, was laut Rechnung
-  tatsächlich bezahlt wurde: Ausgaben werden hinzugerechnet, Einnahmen
-  abgezogen (Beispiel: 10,00 + 20,00 − 5,00 Pfand = 25,00 €). Jede
-  Zeile bekommt ihren eigenen Text (Pflichtfeld, z. B. „Lebensmittel“,
-  „Taschentücher“); das allgemeine Beschreibungsfeld entfällt bei der
-  Splitbuchung. Die Kassa zeigt laufend, welcher Betrag **noch aufzuteilen**
-  ist, und schlägt diesen Restbetrag bei jeder weiteren Position als Betrag vor.
-- **Enter** in der Beschreibung der letzten Position legt bei offenem
-  Restbetrag eine neue Position an; ist der Rest 0,00 €, wird gespeichert.
+- In der ersten Zeile den vorgeschlagenen Betrag durch den Teilbetrag
+  ersetzen. Solange der Gesamtbetrag **nicht vollständig aufgeteilt** ist,
+  schlägt die Kassa automatisch eine weitere Zeile mit dem **Restbetrag** vor
+  (bei zu viel aufgeteiltem Betrag als Zeile der anderen Art). Diese Zeile
+  noch mit Konto, Steuersatz und Beschreibung ergänzen oder den Betrag weiter
+  verkleinern – dann folgt die nächste Zeile.
+- Als Gesamtbetrag gilt, was laut Rechnung tatsächlich bezahlt wurde: Ausgaben
+  werden hinzugerechnet, Einnahmen abgezogen (Beispiel: 10,00 + 20,00 − 5,00
+  Pfand = 25,00 €).
+- Jede Zeile bekommt ihren eigenen Text (z. B. „Lebensmittel“,
+  „Taschentücher“). Unter den Zeilen steht laufend, welcher Betrag **noch
+  aufzuteilen** ist.
 - Gespeichert werden kann erst, wenn der Restbetrag **0,00 €** ist. Eine
-  überflüssige Position lässt sich mit dem **✕** entfernen. Der Restbetrag
-  aktualisiert sich bei jeder Änderung sofort.
-- Wird eine gespeicherte Splitbuchung **bearbeitet** und entsteht dabei ein
-  Restbetrag, schlägt die Kassa automatisch eine weitere Zeile mit diesem
-  Restbetrag vor (bei zu viel aufgeteiltem Betrag als Zeile der anderen Art).
-  Diese Zeile noch mit Konto, Steuersatz und Beschreibung ergänzen.
+  überflüssige Zeile lässt sich mit dem **✕** entfernen, eine weitere über
+  **+ Position** anlegen.
+- Dasselbe gilt beim **Bearbeiten** einer gespeicherten Buchung.
 
 ### Speichern
-Mit **Buchung speichern** wird die Buchung festgeschrieben. Anschließend
-erscheint die zugeteilte **Belegnummer**. Diese Belegnummer bitte gut sichtbar
-**auf den Papierbeleg schreiben** – so lässt sich der physische Beleg jederzeit
-der digitalen Buchung zuordnen.
+Mit **Buchung speichern** wird die Buchung festgeschrieben und erscheint sofort
+unten in der **Buchungsliste** – dort steht auch die zugeteilte
+**Belegnummer**. Diese Belegnummer bitte gut sichtbar **auf den Papierbeleg
+schreiben** – so lässt sich der physische Beleg jederzeit der digitalen Buchung
+zuordnen.
 
 > Hinweis: Geldbeträge werden im System immer exakt in Cent geführt – es
 > entstehen keine Rundungsfehler.
@@ -316,8 +332,8 @@ oder gedruckt werden.
 
 ### CSV (Excel)
 - **CSV (Excel)** – lädt die Buchungen des gewählten Zeitraums als Tabelle
-  herunter, **eine Zeile je Buchungszeile**: Eine Splitbuchung erscheint als
-  mehrere Zeilen mit derselben Nummer, Belegnummer und demselben Datum, aber
+  herunter, **eine Zeile je Buchungszeile**: Ein Beleg mit mehreren Buchungszeilen
+  erscheint als mehrere Zeilen mit derselben Nummer, Belegnummer und demselben Datum, aber
   eigenem Konto, Steuersatz, MwSt, Betrag und eigener Beschreibung; die Zeilen
   ergeben zusammen den Belegbetrag. Die Datei ist auf Excel im deutschsprachigen Raum abgestimmt
   (Semikolon-getrennt, Komma als Dezimaltrennzeichen, Umlaute korrekt). Die
@@ -335,7 +351,7 @@ die Firma (z. B. `bmd_ka_oehtb_wohnen_gmbh_2026_09.csv`).
 - **BMD-CSV** – Buchungssatz-Datei (CSV, Semikolon) für den Import in die
   Buchhaltungssoftware BMD. Die Spalte „dokument“ nennt die Belegdatei der
   Buchung (Belegnummer + Endung, z. B. `2026-1370-01.jpg`). Jede Buchungszeile
-  ist eine eigene Satzzeile; bei einer Splitbuchung tragen alle Zeilen dieselbe
+  ist eine eigene Satzzeile; bei mehreren Zeilen je Beleg tragen alle dieselbe
   Belegnummer und dasselbe Dokument, aber eigenes Konto, Steuersatz, Betrag und
   den Text der Zeile.
 - **BMD-ZIP (CSV + Belege)** – dieselbe CSV zusammen mit allen Belegdateien
@@ -444,8 +460,9 @@ Die Buchung gehört vermutlich zu einem bereits **freigegebenen** Monat und ist
 **gesperrt**. Gesperrte Buchungen sind unveränderlich.
 
 **Ein Beleg hatte mehrere Steuersätze – wie buche ich das?**
-**Splitbuchung „ja“** wählen, den Gesamtbetrag eingeben und danach die
-Positionen mit Konto, Betrag und Steuersatz, bis der Restbetrag 0,00 € ist.
+Den Gesamtbetrag eingeben und in der ersten Zeile nur den Teilbetrag des ersten
+Steuersatzes erfassen. Die Kassa schlägt für den Rest eine weitere Zeile vor,
+bis der Restbetrag 0,00 € ist.
 
 **Beim Abschluss wird eine Differenz angezeigt.**
 Der gezählte Kassenstand weicht vom rechnerischen Soll ab. Bargeld erneut zählen

@@ -47,6 +47,10 @@ function zweistellig(n: number): string {
   return String(n).padStart(2, "0");
 }
 
+// Neuer Beleg: eine leere Zeile, die den Gesamtbetrag als Vorschlag übernimmt
+// (auto), bis sie jemand anfasst.
+const neueZeilen = (): Position[] => [{ ...LEER, auto: true }];
+
 export default function BuchungsFormular({
   kostenstelleId,
   jahr,
@@ -60,20 +64,17 @@ export default function BuchungsFormular({
   const [steuersaetze, setSteuersaetze] = useState<Steuersatz[]>([]);
   const [tag, setTag] = useState("");
   const [typ, setTyp] = useState<"eingang" | "ausgang">("ausgang");
-  const [split, setSplit] = useState(false);
-  const [gesamt, setGesamt] = useState(""); // nur bei Splitbuchung
-  const [positionen, setPositionen] = useState<Position[]>([{ ...LEER }]);
-  const [beschreibung, setBeschreibung] = useState("");
+  const [gesamt, setGesamt] = useState(""); // Gesamtbetrag laut Beleg
+  const [positionen, setPositionen] = useState<Position[]>(neueZeilen);
   const [datei, setDatei] = useState<File | null>(null);
   const [belegReset, setBelegReset] = useState(0); // erhöht sich, um die Beleg-Erfassung zurückzusetzen
   const [vorschauNr, setVorschauNr] = useState("");
   const [vorschauNeu, setVorschauNeu] = useState(0);
   const [fehler, setFehler] = useState<string>("");
-  const [erfolg, setErfolg] = useState<string>("");
   const [speichert, setSpeichert] = useState(false);
   const [versucht, setVersucht] = useState(false); // fehlende Felder erst nach Speicherversuch markieren
   const wurzel = useRef<HTMLDivElement>(null);
-  // Nach dem Anlegen einer Split-Position deren Konto-Feld fokussieren.
+  // Feld, das nach dem nächsten Rendern den Fokus bekommt (z. B. neue Zeile).
   const fokusNachRender = useRef<string | null>(null);
   // true, sobald der Tag von Hand geändert wurde (bis zum Speichern bzw. Periodenwechsel).
   const tagGeaendert = useRef(false);
@@ -83,10 +84,8 @@ export default function BuchungsFormular({
 
   // Eingaben der Buchung verwerfen (nach dem Speichern bzw. Abbrechen).
   function formularLeeren() {
-    setSplit(false);
     setGesamt("");
-    setPositionen([{ ...LEER }]);
-    setBeschreibung("");
+    setPositionen(neueZeilen());
     setDatei(null);
     setBelegReset((n) => n + 1);
     setVersucht(false);
@@ -111,15 +110,19 @@ export default function BuchungsFormular({
     warBearbeiten.current = true;
     setTag(String(Number(bearbeiten.belegdatum.slice(8, 10))));
     setTyp(bearbeiten.typ);
-    setBeschreibung(bearbeiten.beschreibung);
-    const pos = bearbeiten.positionen.length ? bearbeiten.positionen : [{ ...LEER }];
+    // Belege mit nur einer Zeile haben keinen eigenen Zeilentext gespeichert:
+    // dort gilt die Beschreibung der Buchung.
+    const pos =
+      bearbeiten.positionen.length === 1
+        ? [{ ...bearbeiten.positionen[0], text: bearbeiten.positionen[0].text || bearbeiten.beschreibung }]
+        : bearbeiten.positionen.length
+        ? bearbeiten.positionen
+        : neueZeilen();
     setPositionen(pos);
-    setSplit(pos.length > 1);
     setGesamt(centZuEingabe(positionsSumme(pos, bearbeiten.typ)));
     setDatei(null);
     setBelegReset((n) => n + 1);
     setFehler("");
-    setErfolg("");
     setVersucht(false);
   }, [bearbeiten]);
 
@@ -170,17 +173,17 @@ export default function BuchungsFormular({
   // Zeilen vom Typ der Buchung zählen plus, Zeilen des anderen Typs minus
   // (Hofer: 10 + 20 − 5 Pfand = 25 bezahlt).
   const summeCent = positionsSumme(positionen, typ);
-  const { gesamtCent, restCent } = gesamtUndRest(split, gesamt, positionen, typ);
+  const { gesamtCent, restCent } = gesamtUndRest(gesamt, positionen, typ);
   // Noch offene Pflichtangaben (leer = Speichern möglich).
-  const fehlend = fehlendeFelder({ tag, tageImMonat, typ, split, gesamt, positionen, beschreibung });
+  const fehlend = fehlendeFelder({ tag, tageImMonat, typ, gesamt, positionen });
   const vollstaendig = fehlend.length === 0;
 
   // --- Änderungen ---
-  // Bearbeiten einer Splitbuchung: nach jeder Änderung die Restbetrags-Zeile
-  // vorschlagen, anpassen bzw. entfernen (siehe restzeileAnpassen). Bewusst
-  // direkt bei der Änderung und nicht als nachlaufender Effekt.
+  // Nach jeder Änderung die Zeile mit dem noch offenen Betrag vorschlagen,
+  // anpassen bzw. entfernen (siehe restzeileAnpassen). Bewusst direkt bei der
+  // Änderung und nicht als nachlaufender Effekt.
   function mitRestzeile(pos: Position[], gesamtText = gesamt, buchungsTyp: Typ = typ): Position[] {
-    return istBearbeiten && split ? restzeileAnpassen(pos, betragCent(gesamtText), buchungsTyp) : pos;
+    return restzeileAnpassen(pos, betragCent(gesamtText), buchungsTyp);
   }
 
   // Eine von Hand geänderte Zeile ist kein Vorschlag mehr (auto: false).
@@ -196,12 +199,12 @@ export default function BuchungsFormular({
     setPositionen((alt) => mitRestzeile(alt, gesamt, neu));
   }
 
-  // Neue Split-Position mit dem offenen Restbetrag als Vorschlag.
+  // Weitere Zeile von Hand, mit dem offenen Restbetrag als Vorschlag.
   function positionHinzufuegen() {
     const rest = restCent !== 0 ? centZuEingabe(Math.abs(restCent)) : "";
     const gegen: Typ = typ === "ausgang" ? "eingang" : "ausgang";
     setPositionen((alt) => [...alt, { ...LEER, betrag: rest, typ: restCent < 0 ? gegen : null }]);
-    fokusNachRender.current = `pos-konto-${positionen.length}`;
+    fokusNachRender.current = `pos-typ-${positionen.length}`;
   }
   // Wird die vorgeschlagene Restzeile selbst entfernt, bleibt sie weg (kein
   // sofortiger neuer Vorschlag); sonst wird der Rest neu vorgeschlagen.
@@ -212,23 +215,9 @@ export default function BuchungsFormular({
     });
   }
 
-  function splitUmschalten(an: boolean) {
-    setSplit(an);
-    if (an) {
-      // Bisherigen Betrag als Gesamtbetrag und erste Position übernehmen;
-      // eine schon eingegebene Beschreibung wird Text der ersten Zeile.
-      setGesamt(positionen[0].betrag);
-      if (beschreibung.trim() && !positionen[0].text) positionAendern(0, { text: beschreibung.trim() });
-    } else {
-      setPositionen((alt) => [alt[0] ?? { ...LEER }]);
-      if (!beschreibung.trim() && positionen[0]?.text) setBeschreibung(positionen[0].text);
-      setGesamt("");
-    }
-  }
-
-  // Enter springt zum nächsten Feld; nach dem letzten Feld wird gespeichert.
-  // Bei der Splitbuchung legt Enter im letzten Feld (Beschreibung) der letzten
-  // Position bei offenem Restbetrag eine neue Position an, bei Rest 0 wird gespeichert.
+  // Enter springt zum nächsten Feld. Im letzten Feld (Beschreibung) der letzten
+  // Zeile legt Enter bei offenem Restbetrag eine weitere Zeile an, bei Rest 0
+  // wird gespeichert.
   function beiTaste(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
     const ziel = e.target as HTMLElement;
@@ -237,11 +226,10 @@ export default function BuchungsFormular({
     e.preventDefault();
 
     const letztePos = positionen.length - 1;
-    if (split && feld === `pos-text-${letztePos}`) {
+    if (feld === `pos-text-${letztePos}`) {
       if (restCent !== 0 && gesamtCent != null) return positionHinzufuegen();
       if (restCent === 0 && vollstaendig) return void speichern();
     }
-    if (feld === "beschreibung") return void speichern();
 
     const felder = Array.from(wurzel.current?.querySelectorAll<HTMLElement>("[data-feld]") ?? []).filter(
       (el) => !(el as HTMLInputElement).disabled
@@ -264,7 +252,6 @@ export default function BuchungsFormular({
     }
 
     setSpeichert(true);
-    setErfolg("");
     try {
       let belegId: number | undefined;
       if (datei) {
@@ -275,28 +262,28 @@ export default function BuchungsFormular({
         kostenstelleId,
         belegdatum,
         typ,
-        // Splitbuchung: Buchungsbeschreibung aus den Zeilentexten (für Liste/Berichte).
-        beschreibung: split ? positionen.map((p) => p.text.trim()).join(" / ") : beschreibung.trim(),
+        // Beschreibung der Buchung aus den Zeilentexten (für Liste/Berichte).
+        beschreibung: positionen.map((p) => p.text.trim()).join(" / "),
         betragCent: summeCent,
         belegId,
         positionen: positionen.map((p) => ({
           betragCent: betragCent(p.betrag),
           steuersatz: p.steuersatz,
           kontoId: p.kontoId,
-          text: split ? p.text.trim() : null,
-          typ: split ? (p.typ ?? typ) : typ,
+          text: p.text.trim(),
+          typ: p.typ ?? typ,
         })),
       };
 
       if (istBearbeiten && bearbeiten) {
         // Bearbeiten: Buchung wird direkt geändert (Belegnummer bleibt).
         // Ohne neue Datei bleibt der bisherige Beleg erhalten (belegId undefined).
-        const neu = await api.put<{ belegnummer: string }>(`/buchungen/${bearbeiten.buchungId}`, nutzdaten);
-        setErfolg(`Buchung Nr. ${bearbeiten.buchungsnummer} gespeichert (Belegnummer ${neu.belegnummer}).`);
+        await api.put(`/buchungen/${bearbeiten.buchungId}`, nutzdaten);
       } else {
-        const buchung = await api.post<{ belegnummer: string }>("/buchungen", nutzdaten);
-        setErfolg(`Buchung gespeichert. Belegnummer ${buchung.belegnummer} – bitte auf den Papierbeleg schreiben.`);
+        await api.post("/buchungen", nutzdaten);
       }
+      // Bewusst kein Erfolgshinweis: die gespeicherte Buchung steht samt
+      // Belegnummer unten in der Buchungsliste.
 
       // Zurücksetzen; der Tag (= Datum des vorherigen Belegs) bleibt stehen.
       // Der Typ ist für den nächsten Beleg immer wieder „Ausgang“ (Regelfall),
@@ -315,20 +302,6 @@ export default function BuchungsFormular({
       setSpeichert(false);
     }
   }
-
-  // Felder einer Buchungszeile (Konto, Betrag, Steuersatz; bei Split auch Art und Text).
-  const positionsFelder = (p: Position, i: number) => (
-    <PositionsFelder
-      position={p}
-      index={i}
-      split={split}
-      buchungsTyp={typ}
-      konten={konten}
-      steuersaetze={steuersaetze}
-      versucht={versucht}
-      onAendern={(aenderung) => positionAendern(i, aenderung)}
-    />
-  );
 
   const anzeigeNr = istBearbeiten ? bearbeiten!.belegnummer : vorschauNr;
 
@@ -349,13 +322,7 @@ export default function BuchungsFormular({
         <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-sm px-3 py-2">{fehler}</div>
       )}
 
-      {erfolg && (
-        <div className="mb-4 text-sm text-green-800 bg-green-50 border border-green-200 rounded-sm px-3 py-2">
-          {erfolg}
-        </div>
-      )}
-
-      {/* 1–4: Datum, Belegnummer, Typ, Splitbuchung */}
+      {/* Kopf des Belegs: Tag, Belegnummer, Typ, Gesamtbetrag */}
       <div className="grid grid-cols-12 gap-4 mb-4">
         <div className="col-span-3">
           <label className="block text-sm font-medium mb-1">Tag *</label>
@@ -400,84 +367,52 @@ export default function BuchungsFormular({
           </select>
         </div>
         <div className="col-span-3">
-          <label className="block text-sm font-medium mb-1">Splitbuchung</label>
-          <select
-            data-feld="split"
-            className={feldKlasse(false)}
-            value={split ? "ja" : "nein"}
-            onChange={(e) => splitUmschalten(e.target.value === "ja")}
-          >
-            <option value="nein">nein</option>
-            <option value="ja">ja</option>
-          </select>
+          <label className="block text-sm font-medium mb-1">Gesamtbetrag laut Beleg (brutto) *</label>
+          <input
+            data-feld="gesamt"
+            inputMode="decimal"
+            className={`${feldKlasse(versucht && gesamtCent == null)} text-right`}
+            placeholder="0,00"
+            value={gesamt}
+            onChange={(e) => gesamtAendern(e.target.value)}
+          />
         </div>
       </div>
 
-      {/* 5–7: Konto, Betrag, Steuersatz – bzw. Gesamtbetrag + Positionen */}
-      {!split ? (
-        <div className="grid grid-cols-12 gap-4 mb-4">{positionsFelder(positionen[0], 0)}</div>
-      ) : (
-        <div className="mb-4 border rounded-sm p-3 bg-slate-50/50">
-          <div className="grid grid-cols-12 gap-4 mb-3 items-end">
-            <div className="col-span-4">
-              <label className="block text-sm font-medium mb-1">Gesamtbetrag laut Beleg (brutto) *</label>
-              <input
-                data-feld="gesamt"
-                inputMode="decimal"
-                className={`${feldKlasse(versucht && gesamtCent == null)} text-right`}
-                placeholder="0,00"
-                value={gesamt}
-                onChange={(e) => gesamtAendern(e.target.value)}
-              />
-            </div>
-            <div className="col-span-8 text-right text-sm">
-              {gesamtCent != null && (
-                <span className={restCent === 0 ? "text-green-700 font-medium" : "text-amber-800 font-medium"}>
-                  {restCent === 0
-                    ? "Vollständig aufgeteilt"
-                    : restCent > 0
-                    ? `Noch aufzuteilen: ${formatCent(restCent)}`
-                    : `Zu viel aufgeteilt: ${formatCent(-restCent)}`}
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="space-y-2">
-            {positionen.map((p, i) => (
-              <div key={i} className="grid grid-cols-12 gap-2 items-end">
-                {positionsFelder(p, i)}
-                <button
-                  type="button"
-                  onClick={() => positionEntfernen(i)}
-                  disabled={positionen.length === 1}
-                  className="col-span-1 text-red-600 disabled:text-slate-300 pb-2"
-                  title="Position entfernen"
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-          <button type="button" onClick={positionHinzufuegen} className="mt-2 text-sm text-marke-700 hover:underline">
+      {/* Buchungszeilen: Art, Konto, Betrag, Steuersatz, Beschreibung */}
+      <div className="mb-4 border rounded-sm p-3 bg-slate-50/50">
+        <div className="space-y-2">
+          {positionen.map((p, i) => (
+            <PositionsFelder
+              key={i}
+              position={p}
+              index={i}
+              buchungsTyp={typ}
+              konten={konten}
+              steuersaetze={steuersaetze}
+              versucht={versucht}
+              onAendern={(aenderung) => positionAendern(i, aenderung)}
+              onEntfernen={positionen.length > 1 ? () => positionEntfernen(i) : undefined}
+            />
+          ))}
+        </div>
+        <div className="mt-2 flex items-center justify-between text-sm">
+          <button type="button" onClick={positionHinzufuegen} className="text-marke-700 hover:underline">
             + Position
           </button>
+          {gesamtCent != null && (
+            <span className={restCent === 0 ? "text-green-700 font-medium" : "text-amber-800 font-medium"}>
+              {restCent === 0
+                ? "Vollständig aufgeteilt"
+                : restCent > 0
+                ? `Noch aufzuteilen: ${formatCent(restCent)}`
+                : `Zu viel aufgeteilt: ${formatCent(-restCent)}`}
+            </span>
+          )}
         </div>
-      )}
+      </div>
 
-      {/* 8: Beschreibung (bei Splitbuchung je Zeile, siehe oben) */}
-      {!split && (
-        <>
-          <label className="block text-sm font-medium mb-1">Beschreibung *</label>
-          <input
-            data-feld="beschreibung"
-            className={`${feldKlasse(versucht && !beschreibung.trim())} mb-4`}
-            value={beschreibung}
-            onChange={(e) => setBeschreibung(e.target.value)}
-          />
-        </>
-      )}
-
-      {/* 9: Foto / Beleg (optional) */}
+      {/* Foto / Beleg (optional) */}
       <div className="flex items-start justify-between mb-4 gap-4">
         <div className="flex-1">
           <BelegErfassung key={belegReset} onDatei={setDatei} />
