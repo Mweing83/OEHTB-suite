@@ -43,4 +43,4 @@ Versionen werden bei jeder Änderung **selbstständig** vergeben, ohne Rückfrag
   „<Tool> vX“). Die Frontends lesen die Version beim Build aus ihrer
   `package.json` (`__APP_VERSION__` per Vite `define`).
 
-Stand 15.12.2026: Suite 0.14.0, Handkassen 0.14.0, Stunden 0.1.6, Förderungen 0.2.0.
+Stand 18.12.2026: Suite 0.15.0, Handkassen 0.15.0, Stunden 0.1.6, Förderungen 0.2.0.

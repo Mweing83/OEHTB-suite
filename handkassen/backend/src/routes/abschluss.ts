@@ -3,6 +3,7 @@ import { prisma } from "../lib/db.js";
 import { audit } from "../lib/audit.js";
 import { angemeldet, rolleErforderlich, darfKostenstelle } from "../middleware/auth.js";
 import { istId, istJahr, istMonat } from "../lib/periode.js";
+import { saldoVor } from "../lib/saldo.js";
 
 export const abschlussRouter = Router();
 
@@ -69,16 +70,9 @@ abschlussRouter.post("/einreichen", angemeldet, async (req, res) => {
     });
   }
 
-  // Soll-Saldo aus den Buchungen des Monats berechnen
-  const von = new Date(jahr, monat - 1, 1);
-  const bis = new Date(jahr, monat, 1);
-  const buchungen = await prisma.buchung.findMany({
-    where: { kostenstelleId, storniert: false, belegdatum: { gte: von, lt: bis } },
-  });
-  const sollCent = buchungen.reduce(
-    (s, b) => s + (b.typ === "eingang" ? b.betragCent : -b.betragCent),
-    0
-  );
+  // Soll = Endsaldo des Monats (Saldovortrag + Buchungen des Monats), also der
+  // Kassenstand vor dem Ersten des Folgemonats – wie in Kassabericht und Zählliste.
+  const sollCent = await saldoVor(kostenstelleId, new Date(jahr, monat, 1));
 
   const abschluss = await prisma.abschluss.upsert({
     where: { kostenstelleId_jahr_monat: { kostenstelleId, jahr, monat } },

@@ -114,9 +114,17 @@ run("Buchungen löschen und Belegnummern wiederverwenden (Integration)", () => {
     expect(await prisma.beleg.count()).toBe(0);
   });
 
-  it("stornierte Buchung löschen ändert den Saldo nicht erneut", async () => {
+  it("Stornieren gibt es nicht mehr (404)", async () => {
     const b = await buchen();
-    await erfasser.post(`/api/buchungen/${b.id}/storno`);
+    expect((await erfasser.post(`/api/buchungen/${b.id}/storno`)).status).toBe(404);
+    expect((await prisma.buchung.findUniqueOrThrow({ where: { id: b.id } })).storniert).toBe(false);
+  });
+
+  it("stornierte Buchung (Altbestand) löschen ändert den Saldo nicht erneut", async () => {
+    const b = await buchen();
+    // Wie das frühere Storno: Kennzeichen setzen und Saldo-Wirkung zurücknehmen.
+    await prisma.buchung.update({ where: { id: b.id }, data: { storniert: true } });
+    await prisma.kostenstelle.update({ where: { id: basis.ksA }, data: { saldoCent: { increment: 1000 } } });
     const nachStorno = await saldo();
     expect((await loeschen(b.id)).status).toBe(200);
     expect(await saldo()).toBe(nachStorno);

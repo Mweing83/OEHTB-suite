@@ -36,11 +36,13 @@ interface KopfInfo {
   kostenstelle: string;
   bereich?: string;
   zeitraum: string;
+  // Querformat (für breite Tabellen wie den Detailbericht).
+  quer?: boolean;
 }
 
 // Erzeugt ein neues PDF-Dokument im A4-Format und zeichnet den Briefkopf.
 export function neuesDokumentMitKopf(info: KopfInfo): PDFKit.PDFDocument {
-  const doc = new PDFDocument({ size: "A4", margin: 50 });
+  const doc = new PDFDocument({ size: "A4", margin: 50, layout: info.quer ? "landscape" : "portrait" });
 
   const blau = "#1F4E79";
   const grau = "#595959";

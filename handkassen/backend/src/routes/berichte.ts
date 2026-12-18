@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/db.js";
 import { buchungenAlsCsv } from "../lib/csv.js";
 import { angemeldet, darfKostenstelle } from "../middleware/auth.js";
-import { nettoUndSteuer, positionsTyp } from "../lib/buchungslogik.js";
+import { periodenSaldo, saldoVor } from "../lib/saldo.js";
 import { datumDe } from "../lib/format.js";
 import { jahrMonatAusQuery } from "../lib/periode.js";
 import {
@@ -41,7 +41,8 @@ function zeitraumAusQuery(req: any): { von: Date; bis: Date; label: string } | n
   return null;
 }
 
-// Gemeinsame Vorarbeit: Zugriff prüfen, Kostenstelle + Buchungen laden.
+// Gemeinsame Vorarbeit: Zugriff prüfen, Kostenstelle + Buchungen laden und den
+// Anfangssaldo des Zeitraums (Saldovortrag) ermitteln.
 async function ladeDaten(req: any, res: any) {
   const kostenstelleId = Number(req.query.kostenstelle);
   if (!kostenstelleId) {
@@ -74,12 +75,8 @@ async function ladeDaten(req: any, res: any) {
     orderBy: [{ belegdatum: "asc" }, { buchungsnummer: "asc" }],
   });
 
-  return { kostenstelle, buchungen, zeitraum };
-}
-
-// Saldo aus Buchungen (Eingang +, Ausgang -)
-function saldoCent(buchungen: { typ: string; betragCent: number }[]): number {
-  return buchungen.reduce((s, b) => s + (b.typ === "eingang" ? b.betragCent : -b.betragCent), 0);
+  const anfangCent = await saldoVor(kostenstelleId, zeitraum.von);
+  return { kostenstelle, buchungen, zeitraum, saldo: periodenSaldo(anfangCent, buchungen) };
 }
 
 // ============================================================
@@ -88,7 +85,7 @@ function saldoCent(buchungen: { typ: string; betragCent: number }[]): number {
 berichtRouter.get("/kassabericht", angemeldet, async (req, res) => {
   const daten = await ladeDaten(req, res);
   if (!daten) return;
-  const { kostenstelle, buchungen, zeitraum } = daten;
+  const { kostenstelle, buchungen, zeitraum, saldo } = daten;
 
   const doc = neuesDokumentMitKopf({
     organisation: kostenstelle.firma.name,
@@ -101,13 +98,6 @@ berichtRouter.get("/kassabericht", angemeldet, async (req, res) => {
   res.setHeader("Content-Disposition", `inline; filename="kassabericht.pdf"`);
   doc.pipe(res);
 
-  const einnahmen = buchungen.filter((b) => b.typ === "eingang");
-  const ausgaben = buchungen.filter((b) => b.typ === "ausgang");
-  const summeEin = einnahmen.reduce((s, b) => s + b.betragCent, 0);
-  const summeAus = ausgaben.reduce((s, b) => s + b.betragCent, 0);
-  const anfang = kostenstelle.anfangssaldoCent;
-  const endsaldo = anfang + summeEin - summeAus;
-
   doc.fontSize(11).font("Helvetica");
 
   // Zusammenfassung als einfache Werteliste
@@ -119,22 +109,23 @@ berichtRouter.get("/kassabericht", angemeldet, async (req, res) => {
     doc.moveDown(0.6);
   };
 
-  zeile("Anfangssaldo (Startbestand)", eur(anfang));
-  zeile(`Summe Einnahmen (${einnahmen.length} Buchungen)`, eur(summeEin));
-  zeile(`Summe Ausgaben (${ausgaben.length} Buchungen)`, "- " + eur(summeAus));
+  zeile("Anfangssaldo (Vortrag aus der Vorperiode)", eur(saldo.anfangCent));
+  zeile("Summe Einnahmen", eur(saldo.einnahmenCent));
+  zeile("Summe Ausgaben", "- " + eur(saldo.ausgabenCent));
 
   doc.moveDown(0.2);
   const y = doc.y;
   doc.strokeColor("#BFBFBF").lineWidth(1).moveTo(50, y).lineTo(doc.page.width - 50, y).stroke();
   doc.moveDown(0.6);
 
-  zeile("Rechnerischer Endsaldo", eur(endsaldo), true);
+  zeile("Endsaldo", eur(saldo.endCent), true);
 
   doc.moveDown(1);
   doc.fontSize(9).fillColor("#808080").font("Helvetica");
   doc.text(
-    "Hinweis: Der rechnerische Endsaldo ergibt sich aus Anfangssaldo + Einnahmen - Ausgaben " +
-      "für den gewählten Zeitraum. Stornierte Buchungen sind nicht enthalten.",
+    "Hinweis: Der Anfangssaldo ist der Endsaldo der Vorperiode (Saldovortrag). " +
+      "Endsaldo = Anfangssaldo + Einnahmen - Ausgaben des gewählten Zeitraums " +
+      `(${buchungen.length} ${buchungen.length === 1 ? "Beleg" : "Belege"}). Einnahmen und Ausgaben zählen je Buchungszeile.`,
     50,
     doc.y,
     { width: doc.page.width - 100 }
@@ -145,12 +136,15 @@ berichtRouter.get("/kassabericht", angemeldet, async (req, res) => {
 });
 
 // ============================================================
-//  2) DETAILBERICHT (alle Buchungen der Kassa, tabellarisch)
+//  2) DETAILBERICHT (alle Buchungszeilen der Kassa, tabellarisch)
 // ============================================================
+// Querformat, eine Zeile je Buchungszeile (wie im Export): Belege mit mehreren
+// Zeilen wiederholen Belegnummer und Datum. Oben der Anfangssaldo, je Zeile
+// der laufende Saldo, unten Summen und Endsaldo (= Endsaldo im Kassabericht).
 berichtRouter.get("/detailbericht", angemeldet, async (req, res) => {
   const daten = await ladeDaten(req, res);
   if (!daten) return;
-  const { kostenstelle, buchungen, zeitraum } = daten;
+  const { kostenstelle, zeitraum, saldo } = daten;
 
   const doc = neuesDokumentMitKopf({
     organisation: kostenstelle.firma.name,
@@ -158,83 +152,93 @@ berichtRouter.get("/detailbericht", angemeldet, async (req, res) => {
     kostenstelle: kostenstelle.bezeichnung,
     bereich: kostenstelle.bereich.bezeichnung,
     zeitraum: zeitraum.label,
+    quer: true,
   });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `inline; filename="detailbericht.pdf"`);
   doc.pipe(res);
 
+  // Spalten: Titel, Breite, Ausrichtung – zusammen die nutzbare Breite (742 pt).
+  const LINKS = 50;
+  const ABSTAND = 8; // Luft zwischen zwei linksbündigen Textspalten
+  let x = LINKS;
+  const spalten = (
+    [
+      ["Beleg-Nr.", 78, "left"],
+      ["Datum", 54, "left"],
+      ["Beschreibung", 170, "left"],
+      ["Konto", 178, "left"],
+      ["Steuersatz", 48, "right"],
+      ["MwSt", 46, "right"],
+      ["Einnahme", 54, "right"],
+      ["Ausgabe", 54, "right"],
+      ["Saldo", 60, "right"],
+    ] as const
+  ).map(([titel, w, align]) => {
+    const spalte = { titel, x, w: align === "left" ? w - ABSTAND : w, align };
+    x += w;
+    return spalte;
+  });
+  const RECHTS = x;
+
   let seite = 1;
+  const linie = (farbe: string) => {
+    doc.strokeColor(farbe).lineWidth(0.5).moveTo(LINKS, doc.y).lineTo(RECHTS, doc.y).stroke();
+    doc.y += 3;
+  };
+  const schrift = (fett: boolean) => doc.fontSize(9).font(fett ? "Helvetica-Bold" : "Helvetica").fillColor("#000000");
 
-  // Spalten (x-Positionen und Breiten)
-  const spalten = [
-    { titel: "Nr.", x: 50, w: 30, align: "left" as const },
-    { titel: "Beleg-Nr.", x: 80, w: 78, align: "left" as const },
-    { titel: "Datum", x: 158, w: 52, align: "left" as const },
-    { titel: "Beschreibung / Konto", x: 210, w: 165, align: "left" as const },
-    { titel: "MwSt", x: 375, w: 70, align: "right" as const },
-    { titel: "Betrag", x: 445, w: 100, align: "right" as const },
-  ];
-
-  function kopfzeile() {
-    doc.fontSize(9).font("Helvetica-Bold").fillColor("#000000");
-    const y = doc.y;
-    for (const s of spalten) doc.text(s.titel, s.x, y, { width: s.w, align: s.align });
-    doc.moveDown(0.3);
-    const ly = doc.y;
-    doc.strokeColor("#BFBFBF").lineWidth(0.5).moveTo(50, ly).lineTo(doc.page.width - 50, ly).stroke();
-    doc.moveDown(0.3);
-  }
-
-  function seitenumbruchPruefen() {
-    if (doc.y > doc.page.height - 70) {
+  // Eine Tabellenzeile. Die Zeilenhöhe richtet sich nach der höchsten Zelle:
+  // ein langer Text bricht in seiner Spalte um, ohne in die nächste Zeile zu laufen.
+  function zeile(zellen: string[], fett = false, kopf = false) {
+    schrift(fett);
+    const hoehe = Math.max(...zellen.map((t, i) => doc.heightOfString(t || " ", { width: spalten[i].w })));
+    if (!kopf && doc.y + hoehe > doc.page.height - 60) {
       fusszeile(doc, seite, kostenstelle.firma.name);
       doc.addPage();
       seite++;
       kopfzeile();
+      schrift(fett);
     }
+    const y = doc.y;
+    zellen.forEach((t, i) => doc.text(t, spalten[i].x, y, { width: spalten[i].w, align: spalten[i].align }));
+    doc.y = y + hoehe + 3;
   }
+  function kopfzeile() {
+    zeile(spalten.map((s) => s.titel), true, true);
+    linie("#BFBFBF");
+  }
+  // Zeile mit Beschriftung in der Spalte „Beschreibung“ und Beträgen rechts.
+  const summenzeile = (text: string, werte: { steuer?: number; ein?: number; aus?: number; saldo?: number }) =>
+    zeile(
+      ["", "", text, "", "", ...[werte.steuer, werte.ein, werte.aus, werte.saldo].map((w) => (w == null ? "" : eur(w)))],
+      true
+    );
 
   kopfzeile();
-  doc.fontSize(9).font("Helvetica");
+  summenzeile("Anfangssaldo (Vortrag)", { saldo: saldo.anfangCent });
 
-  for (const b of buchungen) {
-    seitenumbruchPruefen();
-    const mwst = b.positionen.reduce((s, p) => s + nettoUndSteuer(p.betragCent, Number(p.steuersatz)).steuerCent, 0);
-    // Splitbuchung: Zeilentexte je Konto anzeigen.
-    const konten = b.positionen
-      .map(
-        (p) =>
-          `${p.konto.nummer} (${p.steuersatz}%)${p.text ? " " + p.text : ""}` +
-          // Zeile mit anderem Typ als die Buchung (z. B. Pfand retour) kennzeichnen
-          (positionsTyp(p, b.typ) !== b.typ ? (b.typ === "ausgang" ? " [Einnahme]" : " [Ausgabe]") : "")
-      )
-      .join(", ");
-    const beschreibung = (b.beschreibung ? b.beschreibung + " — " : "") + konten;
-    const vorzeichen = b.typ === "ausgang" ? "- " : "+ ";
-
-    const y = doc.y;
-    doc.font("Helvetica").fillColor("#000000");
-    doc.text(String(b.buchungsnummer), spalten[0].x, y, { width: spalten[0].w });
-    doc.text(b.belegnummer, spalten[1].x, y, { width: spalten[1].w });
-    doc.text(datumDe(b.belegdatum), spalten[2].x, y, { width: spalten[2].w });
-    doc.text(beschreibung, spalten[3].x, y, { width: spalten[3].w });
-    doc.text(eur(mwst), spalten[4].x, y, { width: spalten[4].w, align: "right" });
-    doc.text(vorzeichen + eur(b.betragCent), spalten[5].x, y, { width: spalten[5].w, align: "right" });
-    doc.moveDown(0.5);
+  let vorherigerBeleg = "";
+  for (const z of saldo.zeilen) {
+    // Feine Linie zwischen zwei Belegen; die Zeilen eines Belegs bleiben zusammen.
+    if (z.belegnummer !== vorherigerBeleg) linie("#E5E5E5");
+    vorherigerBeleg = z.belegnummer;
+    zeile([
+      z.belegnummer,
+      datumDe(z.belegdatum),
+      z.beschreibung,
+      `${z.kontoNummer} ${z.kontoBezeichnung}`,
+      `${String(z.steuersatz).replace(".", ",")} %`,
+      eur(z.steuerCent),
+      z.typ === "eingang" ? eur(z.betragCent) : "",
+      z.typ === "ausgang" ? eur(z.betragCent) : "",
+      eur(z.saldoCent),
+    ]);
   }
 
-  // Summenzeile
-  seitenumbruchPruefen();
-  const summeEin = buchungen.filter((b) => b.typ === "eingang").reduce((s, b) => s + b.betragCent, 0);
-  const summeAus = buchungen.filter((b) => b.typ === "ausgang").reduce((s, b) => s + b.betragCent, 0);
-
-  doc.moveDown(0.3);
-  const ly = doc.y;
-  doc.strokeColor("#BFBFBF").lineWidth(0.5).moveTo(50, ly).lineTo(doc.page.width - 50, ly).stroke();
-  doc.moveDown(0.4);
-  doc.font("Helvetica-Bold").fontSize(9);
-  doc.text(`Einnahmen: ${eur(summeEin)}    Ausgaben: ${eur(summeAus)}    Saldo (Zeitraum): ${eur(summeEin - summeAus)}`,
-    50, doc.y, { width: doc.page.width - 100, align: "right" });
+  linie("#BFBFBF");
+  summenzeile("Summe", { steuer: saldo.steuerCent, ein: saldo.einnahmenCent, aus: saldo.ausgabenCent });
+  summenzeile("Endsaldo", { saldo: saldo.endCent });
 
   fusszeile(doc, seite, kostenstelle.firma.name);
   doc.end();
@@ -246,10 +250,10 @@ berichtRouter.get("/detailbericht", angemeldet, async (req, res) => {
 berichtRouter.get("/zaehlliste", angemeldet, async (req, res) => {
   const daten = await ladeDaten(req, res);
   if (!daten) return;
-  const { kostenstelle, buchungen, zeitraum } = daten;
+  const { kostenstelle, zeitraum, saldo } = daten;
 
-  // Soll-Bestand am Periodenende = Anfangssaldo + Saldo der Buchungen
-  const soll = kostenstelle.anfangssaldoCent + saldoCent(buchungen);
+  // Soll-Bestand am Periodenende = Endsaldo (Saldovortrag + Buchungen des Zeitraums)
+  const soll = saldo.endCent;
 
   // Falls für den Monat ein Abschluss mit gezähltem Ist existiert, diesen zeigen
   const jahr = Number(req.query.jahr);

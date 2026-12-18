@@ -16,16 +16,16 @@ export function autoGesperrt(jahr: number, monat: number, fristTage: number, jet
   return jetzt >= sperrAb;
 }
 
-// Darf in der Periode dieses Datums noch gebucht, bearbeitet, storniert oder
-// gelöscht werden? Liefert null (ja) oder die Fehlermeldung für die Antwort
-// (HTTP 409). Eine Stelle für alle vier Vorgänge:
+// Darf in der Periode dieses Datums noch gebucht, bearbeitet oder gelöscht
+// werden? Liefert null (ja) oder die Fehlermeldung für die Antwort
+// (HTTP 409). Eine Stelle für alle drei Vorgänge:
 //   1. Ein freigegebener Monatsabschluss sperrt die Periode für alle.
 //   2. Die Monatssperre (Frist bzw. manuell) sperrt für alle außer Admins.
 export async function periodeGesperrtMeldung(
   kostenstelleId: number,
   datum: Date,
   rolle: string,
-  taetigkeit: "buchen" | "bearbeiten" | "stornieren" | "löschen"
+  taetigkeit: "buchen" | "bearbeiten" | "löschen"
 ): Promise<string | null> {
   const jahr = datum.getFullYear();
   const monat = datum.getMonth() + 1;

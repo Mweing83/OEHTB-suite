@@ -387,40 +387,6 @@ buchungRouter.post("/", angemeldet, async (req, res) => {
   res.status(201).json(buchungFuerAusgabe(ergebnis));
 });
 
-// --- Storno (keine echte Löschung; Revisionssicherheit) ---
-buchungRouter.post("/:id/storno", angemeldet, async (req, res) => {
-  const id = Number(req.params.id);
-  const buchung = await prisma.buchung.findUnique({ where: { id } });
-  if (!buchung) return res.status(404).json({ fehler: "Nicht gefunden." });
-  if (!(await darfKostenstelle(req.benutzer!, buchung.kostenstelleId))) {
-    return res.status(403).json({ fehler: "Kein Zugriff." });
-  }
-  if (buchung.gesperrt) return res.status(409).json({ fehler: "Buchung ist gesperrt." });
-  if (buchung.storniert) return res.status(409).json({ fehler: "Bereits storniert." });
-
-  const gesperrt = await periodeGesperrtMeldung(buchung.kostenstelleId, buchung.belegdatum, req.benutzer!.rolle, "stornieren");
-  if (gesperrt) return res.status(409).json({ fehler: gesperrt });
-
-  await prisma.$transaction(async (tx) => {
-    await tx.buchung.update({ where: { id }, data: { storniert: true } });
-    // Saldo-Wirkung rückgängig machen
-    await tx.kostenstelle.update({
-      where: { id: buchung.kostenstelleId },
-      data: { saldoCent: { increment: -saldoWirkung(buchung.typ, buchung.betragCent) } },
-    });
-  });
-
-  await audit({
-    benutzerId: req.benutzer!.id,
-    aktion: "buchung.storniert",
-    entitaet: "buchung",
-    entitaetId: id,
-    alteWerte: buchung,
-  });
-
-  res.json({ ok: true });
-});
-
 // --- Löschen (z. B. doppelt erfasster Beleg), nur in offener Periode ---
 // Die Belegnummer wird frei und von der nächsten neuen Buchung desselben
 // Monats wiederverwendet. Wer wann was gelöscht hat, steht vollständig im
@@ -449,7 +415,8 @@ buchungRouter.delete("/:id", angemeldet, async (req, res) => {
     await nummernSperre(tx);
     await tx.buchung.delete({ where: { id } }); // Positionen per Cascade
     if (buchung.belegId != null) await tx.beleg.delete({ where: { id: buchung.belegId } });
-    // Stornierte Buchungen haben ihre Saldo-Wirkung bereits zurückgenommen.
+    // Stornierte Buchungen (Altbestand – Stornieren gibt es nicht mehr) haben
+    // ihre Saldo-Wirkung bereits zurückgenommen.
     if (!buchung.storniert) {
       await tx.kostenstelle.update({
         where: { id: buchung.kostenstelleId },
@@ -489,7 +456,7 @@ buchungRouter.delete("/:id", angemeldet, async (req, res) => {
   res.json({ ok: true, freieBelegnummer: buchung.belegnummer });
 });
 
-// --- Bearbeiten (direkt, ohne Storno) ---
+// --- Bearbeiten (direkt) ---
 // Solange die Periode nicht freigegeben ist, wird die Buchung direkt geändert:
 // Buchungs- und Belegnummer bleiben erhalten, der Saldo wird um die Differenz
 // fortgeschrieben, alte und neue Werte landen im Audit-Log.
@@ -518,7 +485,7 @@ buchungRouter.put("/:id", angemeldet, async (req, res) => {
   // Belegnummer hängt am Jahr – Jahreswechsel würde sie ungültig machen.
   if (neuesBelegdatum.getFullYear() !== original.belegJahr) {
     return res.status(400).json({
-      fehler: "Das Belegjahr kann nicht geändert werden (Belegnummer). Bitte stornieren und neu anlegen.",
+      fehler: "Das Belegjahr kann nicht geändert werden (Belegnummer). Bitte löschen und neu anlegen.",
     });
   }
 

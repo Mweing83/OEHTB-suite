@@ -82,7 +82,7 @@ export default function KassensperreTab() {
         </div>
         <p className="text-xs text-slate-500 mt-3">
           Jede Kasse wird automatisch gesperrt, sobald nach dem Monatsende so viele Tage vergangen sind.
-          Danach kann in diesem Monat nur noch ein Administrator buchen, stornieren oder bearbeiten.
+          Danach kann in diesem Monat nur noch ein Administrator buchen, bearbeiten oder löschen.
           Mit „0“ wird sofort mit dem Monatsende gesperrt.
         </p>
       </Karte>

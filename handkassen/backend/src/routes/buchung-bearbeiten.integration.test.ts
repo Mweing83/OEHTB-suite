@@ -5,7 +5,7 @@ import { resetDb, seedBasis, alsAgent, buchungEingabe, type Agent, type Basis } 
 const run = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 
 // Direktes Bearbeiten einer Buchung (PUT /api/buchungen/:id), solange die
-// Periode nicht freigegeben ist. Kein Storno, keine neue Belegnummer.
+// Periode nicht freigegeben ist. Keine neue Belegnummer.
 run("Buchung bearbeiten (Integration)", () => {
   let basis: Basis;
   let erfasser: Agent;
@@ -92,8 +92,8 @@ run("Buchung bearbeiten (Integration)", () => {
 
   it("lehnt das Bearbeiten einer stornierten Buchung ab (409)", async () => {
     const b = await anlegen();
-    const rS = await erfasser.post(`/api/buchungen/${b.id}/storno`);
-    expect(rS.status).toBe(200);
+    // Stornieren gibt es nicht mehr; im Altbestand können stornierte Buchungen stehen.
+    await prisma.buchung.update({ where: { id: b.id }, data: { storniert: true } });
 
     const r = await erfasser.put(`/api/buchungen/${b.id}`).send(buchungEingabe(basis.ksA, basis.kontoId));
     expect(r.status).toBe(409);

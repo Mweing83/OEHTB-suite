@@ -128,6 +128,10 @@ export default function BuchungenSeite() {
     new Set(imMonat.flatMap((b) => b.positionen.map((p) => p.konto.nummer)))
   ).sort();
 
+  // Stornieren gibt es nicht mehr; früher stornierte Buchungen bleiben sichtbar,
+  // wenn es im Monat welche gibt (Häkchen „Stornierte anzeigen“).
+  const hatStornierte = imMonat.some((b) => b.storniert);
+
   // Gefilterte Liste (alle Filter werden im Browser kombiniert angewendet)
   const gefiltert = imMonat.filter((b) => {
     if (!stornierteZeigen && b.storniert) return false;
@@ -149,24 +153,6 @@ export default function BuchungenSeite() {
     setKontoFilter("");
     setTypFilter("");
     setStornierteZeigen(false);
-  }
-
-  async function storno(id: number) {
-    if (
-      !(await bestaetigen("Diese Buchung stornieren?", {
-        titel: "Buchung stornieren",
-        bestaetigenText: "Stornieren",
-        gefahr: true,
-      }))
-    )
-      return;
-    await api
-      .post(`/buchungen/${id}/storno`)
-      .catch((e) => hinweis((e as Error).message));
-    if (aktiv) {
-      ladeBuchungen(aktiv);
-      kostenstellenNeuLaden();
-    }
   }
 
   // Löschen (z. B. doppelt erfasster Beleg): nur in offener Periode. Die
@@ -311,11 +297,13 @@ export default function BuchungenSeite() {
               </div>
             </div>
             <div className="flex items-center gap-4">
-              <label className="flex items-center gap-2 text-sm text-slate-600">
-                <input type="checkbox" checked={stornierteZeigen}
-                  onChange={(e) => setStornierteZeigen(e.target.checked)} />
-                Stornierte anzeigen
-              </label>
+              {hatStornierte && (
+                <label className="flex items-center gap-2 text-sm text-slate-600">
+                  <input type="checkbox" checked={stornierteZeigen}
+                    onChange={(e) => setStornierteZeigen(e.target.checked)} />
+                  Stornierte anzeigen
+                </label>
+              )}
               <button onClick={filterZuruecksetzen} className="text-sm text-marke-700 hover:underline">
                 Filter zurücksetzen
               </button>
@@ -427,9 +415,6 @@ export default function BuchungenSeite() {
                         <div className="flex gap-2 justify-end">
                           <button onClick={() => bearbeitenStarten(b)} className="text-xs text-marke-700 hover:underline">
                             Bearbeiten
-                          </button>
-                          <button onClick={() => storno(b.id)} className="text-xs text-red-600 hover:underline">
-                            Storno
                           </button>
                           <button onClick={() => loeschen(b)} className="text-xs text-red-600 hover:underline">
                             Löschen

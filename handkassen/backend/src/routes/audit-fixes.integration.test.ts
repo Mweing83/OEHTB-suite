@@ -94,7 +94,7 @@ run("Security-Audit 2026-10: Handkassen-Fixes (Integration)", () => {
     expect(e.status).toBe(409);
   });
 
-  it("freigegebene Periode sperrt Buchen, Bearbeiten, Storno und Löschen einheitlich – auch für Admins", async () => {
+  it("freigegebene Periode sperrt Buchen, Bearbeiten und Löschen einheitlich – auch für Admins", async () => {
     const erfasser = await alsAgent("erfasser");
     const b = await erfasser.post("/api/buchungen").send(buchungEingabe(basis.ksA, basis.kontoId));
     expect(b.status).toBe(201);
@@ -106,15 +106,14 @@ run("Security-Audit 2026-10: Handkassen-Fixes (Integration)", () => {
       const meldung = "Periode ist freigegeben und gesperrt.";
       const neu = await agent.post("/api/buchungen").send(buchungEingabe(basis.ksA, basis.kontoId));
       const aendern = await agent.put(`/api/buchungen/${b.body.id}`).send(buchungEingabe(basis.ksA, basis.kontoId));
-      const storno = await agent.post(`/api/buchungen/${b.body.id}/storno`);
       const loeschen = await agent.delete(`/api/buchungen/${b.body.id}`);
-      for (const r of [neu, aendern, storno, loeschen]) {
+      for (const r of [neu, aendern, loeschen]) {
         expect(r.status).toBe(409);
         expect(r.body.fehler).toBe(meldung);
       }
     }
-    const nachher = await prisma.buchung.findUniqueOrThrow({ where: { id: b.body.id } });
-    expect(nachher.storniert).toBe(false);
+    // Die Buchung ist unverändert noch da.
+    expect(await prisma.buchung.count({ where: { id: b.body.id } })).toBe(1);
   });
 
   it("lehnt ungültige Monate beim Einreichen ab", async () => {

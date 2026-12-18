@@ -6,8 +6,8 @@ Freigeben sowie bei der Verwaltung. Es beschreibt die Bedienung der Anwendung �
 die technische Einrichtung des Servers steht in der Suite-Anleitung `INSTALL.md`.
 
 > Das System ist eine **revisionssichere** Handkasse: Solange der Monat noch
-> nicht freigegeben ist, lassen sich Buchungen bearbeiten, stornieren oder (z. B.
-> bei doppelt erfassten Belegen) löschen; jede Änderung und jede Löschung wird
+> nicht freigegeben ist, lassen sich Buchungen bearbeiten oder (z. B. bei
+> doppelt erfassten Belegen) löschen; jede Änderung und jede Löschung wird
 > mit dem vollständigen alten Stand im Protokoll festgehalten. Nach der Freigabe
 > sind Buchungen unveränderlich.
 
@@ -20,7 +20,7 @@ die technische Einrichtung des Servers steht in der Suite-Anleitung `INSTALL.md`
 3. Der Aufbau der Oberfläche
 4. Buchungen erfassen
 5. Belege erfassen (Datei, Foto, Scanner)
-6. Buchungen bearbeiten und stornieren
+6. Buchungen bearbeiten und löschen
 7. Buchungen suchen und filtern
 8. Monatsabschluss
 9. Berichte und Exporte
@@ -102,7 +102,9 @@ Firmenauswahl.
 
 Danach wird die **Kostenstelle** ausgewählt, darunter bei **Monat** das
 **Jahr** und der **Monat** (zwei getrennte Auswahlfelder). Rechts wird laufend
-der aktuelle **Kassenstand** der Kostenstelle angezeigt. Die Buchungsliste zeigt
+der aktuelle **Kassenstand** der Kostenstelle angezeigt: der Startbestand der
+Kassa plus alle Einnahmen minus alle Ausgaben, nach jeder gespeicherten Buchung
+sofort aktualisiert (siehe „Kassensaldo“ in Abschnitt 9). Die Buchungsliste zeigt
 die Buchungen des gewählten Monats; neue Buchungen werden in diesen Monat
 erfasst.
 
@@ -220,9 +222,9 @@ mit der Buchung gespeichert.
 
 ---
 
-## 6. Buchungen bearbeiten, stornieren und löschen
+## 6. Buchungen bearbeiten und löschen
 
-In der Buchungsliste werden rechts je Zeile drei Aktionen angeboten (solange der
+In der Buchungsliste werden rechts je Zeile zwei Aktionen angeboten (solange der
 Monat noch nicht freigegeben bzw. gesperrt ist):
 
 ### Bearbeiten
@@ -233,17 +235,17 @@ neuen Beleg bleibt der vorhandene). Mit **Änderungen speichern** wird die Buchu
 **direkt geändert**: Buchungs- und Belegnummer bleiben gleich, der Kassenstand
 wird angepasst, und alter wie neuer Stand landen im Protokoll. Das Belegjahr kann
 nicht gewechselt werden, weil die Belegnummer daran hängt; in dem Fall die
-Buchung stornieren und neu erfassen. **Abbrechen** verlässt den Bearbeiten-Modus
+Buchung löschen und neu erfassen. **Abbrechen** verlässt den Bearbeiten-Modus
 ohne Änderung.
 
 Ältere Buchungen können noch den Hinweis „Korrektur von Nr. …" tragen: Das war
 der frühere Weg (Original storniert, neue Buchung angelegt) und bleibt so
 sichtbar.
 
-### Stornieren
-**Storno** macht eine Buchung ungültig, ohne sie zu ersetzen (nach einer
-Sicherheitsabfrage). Stornierte Buchungen bleiben durchgestrichen in der Liste
-sichtbar und fließen nicht mehr in den Kassenstand ein.
+Das frühere **Stornieren** gibt es nicht mehr. Buchungen, die früher storniert
+wurden, bleiben erhalten und zählen weiterhin nicht zum Kassenstand; gibt es im
+gewählten Monat welche, lassen sie sich über **Stornierte anzeigen**
+(durchgestrichen) einblenden.
 
 ### Löschen
 **Löschen** entfernt eine Buchung samt Beleg vollständig, z. B. wenn ein Beleg
@@ -260,8 +262,7 @@ im Monat nichts mehr gebucht, bleibt die Lücke bestehen.
 
 ### Gesperrte Buchungen
 Buchungen aus einem bereits **freigegebenen** Monat sind **gesperrt** und tragen
-den Vermerk „gesperrt". Sie können weder bearbeitet, storniert noch gelöscht
-werden.
+den Vermerk „gesperrt". Sie können weder bearbeitet noch gelöscht werden.
 
 ---
 
@@ -274,7 +275,8 @@ sofort und lassen sich beliebig kombinieren:
   Belegnummer.
 - **Konto** – zeigt nur Buchungen mit einem bestimmten Konto.
 - **Typ** – Eingang oder Ausgang.
-- **Stornierte anzeigen** – blendet auch stornierte Buchungen ein.
+- **Stornierte anzeigen** – erscheint nur, wenn es im Monat früher stornierte
+  Buchungen gibt, und blendet diese ein.
 
 Mit **Filter zurücksetzen** werden alle Einschränkungen aufgehoben. Rechts wird
 angezeigt, wie viele der vorhandenen Buchungen gerade sichtbar sind. Über das
@@ -295,7 +297,9 @@ Links unter **Monatsabschluss einreichen**:
    Kasse gezählten Bargeldbestand (z. B. `0,00`).
 3. Auf **Abschluss einreichen** klicken.
 
-Das System vergleicht den gezählten Stand mit dem rechnerischen Soll-Stand und
+Das System vergleicht den gezählten Stand mit dem rechnerischen Soll-Stand –
+dem **Endsaldo** des Monats laut Kassabericht (Saldovortrag aus den Vormonaten
+plus Einnahmen minus Ausgaben des Monats) – und
 meldet entweder „Soll/Ist stimmt überein" oder weist eine **Differenz** aus.
 
 ### Status eines Abschlusses
@@ -322,10 +326,30 @@ Der Menüpunkt **Berichte** stellt Auswertungen bereit. Zuerst werden
 Kostenstelle und Zeitraum (Monat oder ein Von–Bis-Zeitraum) gewählt.
 
 ### PDF-Berichte
-- **Kassabericht** – die monatliche Kassenübersicht mit Anfangs- und
-  Endbestand.
-- **Detailbericht** – alle Buchungen des Zeitraums mit Konten, MwSt und Beträgen.
-- **Zählliste** – Vorlage zum Auszählen des Bargelds.
+- **Kassabericht** – die Kassenübersicht des Zeitraums: Anfangssaldo (Vortrag
+  aus der Vorperiode), Summe der Einnahmen, Summe der Ausgaben und Endsaldo.
+- **Detailbericht** (Querformat) – alle Buchungszeilen des Zeitraums, **eine
+  Zeile je Buchungszeile** wie im Export: Ein Beleg mit mehreren Zeilen
+  erscheint mehrfach mit derselben Belegnummer und demselben Datum. Spalten:
+  Beleg-Nr., Datum, Beschreibung, Konto, Steuersatz, MwSt, Einnahme, Ausgabe
+  und **Saldo** (laufender Saldo nach jeder Zeile). Oben steht der
+  Anfangssaldo, unten die Summen und der Endsaldo – er stimmt mit dem
+  Kassabericht überein.
+- **Zählliste** – Vorlage zum Auszählen des Bargelds mit dem rechnerischen
+  Soll-Bestand (= Endsaldo des Zeitraums).
+
+**Kassensaldo.** Der Saldo wird überall nach derselben Logik je Kostenstelle
+berechnet und von Periode zu Periode fortgeschrieben:
+
+- Anfangssaldo einer Periode = Endsaldo der vorherigen Periode (Saldovortrag).
+  Ganz am Anfang steht der Startbestand der Kassa (Verwaltung → Kostenstellen,
+  „Anfangssaldo“).
+- Endsaldo = Anfangssaldo + Einnahmen − Ausgaben der Periode.
+- Beispiel: Endsaldo November 350,00 € → Anfangssaldo Dezember 350,00 €.
+- Einnahmen und Ausgaben zählen je Buchungszeile: „Pfand retour“ auf einer
+  Einkaufsrechnung steht bei den Einnahmen.
+- Der **Kassenstand** in der Buchungsmaske ist der Endsaldo über alle
+  erfassten Buchungen.
 
 Diese öffnen sich als PDF in einem neuen Browser-Tab und können dort gespeichert
 oder gedruckt werden.
@@ -432,14 +456,15 @@ kann sich nicht mehr anmelden. Es gibt Filter nach Rolle und Status.
   Eine Buchung kann aus mehreren Positionen bestehen (Split).
 - **Beleg / Belegnummer** – der Nachweis zur Buchung; die Belegnummer verbindet
   Papierbeleg und digitale Buchung.
-- **Storno** – das Ungültigmachen einer Buchung (sie bleibt sichtbar).
+- **Saldovortrag** – der Endsaldo einer Periode ist der Anfangssaldo der
+  nächsten.
 - **Löschen** – eine Buchung in einem offenen Monat entfernen; ihre Belegnummer
   wird im selben Monat wiederverwendet, die Löschung steht im Protokoll.
 - **Bearbeiten** – eine Buchung in einem offenen Monat direkt ändern; Nummern
   bleiben, alter und neuer Stand stehen im Protokoll.
 - **Zählliste** – der real gezählte Bargeldbestand beim Monatsabschluss.
 - **Soll / Ist** – rechnerischer Stand (Soll) gegenüber gezähltem Stand (Ist).
-- **Revisionssicher** – Änderungen, Stornos und Löschungen sind mit dem alten
+- **Revisionssicher** – Änderungen und Löschungen sind mit dem alten
   Stand im Protokoll nachvollziehbar, freigegebene Monate sind unveränderlich.
 
 ---
@@ -452,10 +477,10 @@ es bei einer Fehlermeldung oder fehlt die Kachel „Handkassen", an die
 Administration wenden (Menüpunkt Kontakt).
 
 **Ich habe mich vertippt – die Buchung ist schon gespeichert.**
-Die Buchung **bearbeiten** (Werte werden übernommen und direkt geändert),
-**stornieren** oder – z. B. bei einem doppelt erfassten Beleg – **löschen**.
+Die Buchung **bearbeiten** (Werte werden übernommen und direkt geändert) oder
+– z. B. bei einem doppelt erfassten Beleg – **löschen**.
 
-**Ich finde die Aktionen „Bearbeiten/Storno" nicht.**
+**Ich finde die Aktionen „Bearbeiten/Löschen" nicht.**
 Die Buchung gehört vermutlich zu einem bereits **freigegebenen** Monat und ist
 **gesperrt**. Gesperrte Buchungen sind unveränderlich.
 

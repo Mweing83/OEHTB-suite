@@ -77,7 +77,19 @@ Handkassen-System", Version 1.0.
 - Monatsabschluss-Status: offen -> eingereicht -> geprüft -> freigegeben.
   Solange die Periode nicht freigegeben ist, werden Buchungen direkt bearbeitet
   (PUT /buchungen/:id; alte/neue Werte im audit_log, Nummern bleiben). Nach
-  Freigabe ist die Periode gesperrt (weder Bearbeiten noch Storno noch Löschen).
+  Freigabe ist die Periode gesperrt (weder Bearbeiten noch Löschen).
+- Stornieren gibt es nicht mehr (Rückmeldung Testphase 2026-12): kein Endpunkt,
+  kein Knopf. Die Spalte buchung.storniert bleibt für den Altbestand; solche
+  Buchungen zählen nirgends zum Saldo.
+- Kassensaldo je Kostenstelle, EINE Logik (lib/saldo.ts) für Kassabericht,
+  Detailbericht, Zählliste und Soll des Monatsabschlusses: Anfangssaldo einer
+  Periode = Endsaldo der vorherigen (Saldovortrag) = Startbestand der
+  Kostenstelle (anfangssaldoCent) + alle Buchungen davor; Endsaldo =
+  Anfangssaldo + Einnahmen − Ausgaben. Einnahmen/Ausgaben zählen je
+  Buchungszeile mit ihrer Art (wie im Export). Der Kassenstand der
+  Buchungsmaske (kostenstelle.saldoCent, bei jeder Buchung fortgeschrieben)
+  muss dem Endsaldo über alle Buchungen entsprechen (Test
+  saldo.integration.test.ts).
 - Löschen (DELETE /buchungen/:id) nur in offener, nicht gesperrter Periode; die
   Belegnummer landet in `freie_belegnummer` und wird NUR von der nächsten neuen
   Buchung desselben Monats wiederverwendet (niedrigste zuerst), nie über die
